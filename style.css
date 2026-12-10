@@ -180,3 +180,9 @@ dialog label { display: block; margin-bottom: 10px; }
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .chip.bill { background: #fff3e0; color: #b45309; }
+.progress { height: 10px; background: #eef0f4; border-radius: 6px; overflow: hidden; margin: 10px 0 4px; }
+.progress > div { height: 100%; background: var(--ws); border-radius: 6px; transition: width .3s; }
+.bill-line .small-btn { display: block; margin-top: 8px; }
+.inv-row { justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.inv-add { margin-top: 8px; }
+.inv-add input[type=date] { width: auto; }

@@ -77,7 +77,7 @@
           name: 'Batisteel', color: '#c2410c',
           categories: BATI_CATS.map(([n, k]) => ({ name: n, keywords: k })),
           rates: [{ from: '2000-01-01', rate: 25 }],
-          billingDay: 19, billingMode: 'calendar', fallback: 'Diverses'
+          billingDay: 19, billingMode: 'block', blockHours: 10, invoices: [], fallback: 'Diverses'
         }
       },
       entries: []
@@ -173,12 +173,53 @@
 
   function renderAll() {
     renderWsSwitch();
-    if (view === 'saisie') { renderBilling(); renderPreview(); renderDay(); }
+    if (view === 'saisie') { W().billingMode === 'block' ? renderBlockBilling() : renderBilling(); renderPreview(); renderDay(); }
     if (view === 'journal') renderJournal();
     if (view === 'mois') renderMonth();
     if (view === 'annee') renderYear();
     if (view === 'reglages') renderSettings();
   }
+
+  // ---------- Facturation par paquets d'heures (ex. Batisteel : facture dès 10 h) ----------
+  const invoices = ws => (S.workspaces[ws].invoices || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+  function blockInfo(ws) {
+    const w = S.workspaces[ws], inv = invoices(ws), all = S.entries.filter(e => e.ws === ws);
+    const block = w.blockHours || 10;
+    const invH = inv.reduce((a, i) => a + i.hours, 0);
+    const left = Math.max(0, sumH(all) - invH); // heures pas encore facturées
+    const rate = rateFor(ws, todayIso());
+    return { w, inv, block, left, rate, last: inv[inv.length - 1], ready: Math.floor(left / block + 1e-9) };
+  }
+  function renderBlockBilling() {
+    const b = blockInfo(S.current);
+    const cur = b.left - b.ready * b.block; // progression du paquet en cours
+    const pct = Math.min(100, (b.ready ? 100 : cur / b.block * 100));
+    const others = Object.keys(S.workspaces).filter(k => k !== S.current).map(k => {
+      const o = billingInfo(k); return `${esc(o.w.name)} : ${fmtH(o.h)} · ${eur(o.a)}`;
+    }).join(' — ');
+    $('#billingCard').innerHTML = `
+      <div class="bill-top">
+        <div>
+          <div class="muted small">${esc(b.w.name)} · pas encore facturé${b.last ? ` (dernière facture le ${fmtDY(b.last.date)})` : ''}</div>
+          <div class="big">${fmtH(b.left)} <span class="eur">${eur(b.left * b.rate)}</span></div>
+        </div>
+        <div class="rate">${b.rate} €/h</div>
+      </div>
+      <div class="progress"><div style="width:${pct}%"></div></div>
+      <div class="bill-line">${b.ready
+        ? `🔔 <b>${b.ready * b.block} h atteintes : tu peux facturer ${eur(b.ready * b.block * b.rate)}</b>
+           <button class="btn primary small-btn" id="markInvoiced">Marquer comme facturé (${b.ready * b.block} h)</button>`
+        : `Encore <b>${fmtH(b.block - cur)}</b> avant la prochaine facture de ${eur(b.block * b.rate)} (${b.block} h)`}</div>
+      ${b.inv.length ? `<div class="muted small">Factures : ${b.inv.slice(-6).reverse().map(i => `${fmtDY(i.date)} (${eur(i.amount)})`).join(' · ')}</div>` : ''}
+      <div class="muted small other">${others}</div>`;
+  }
+  $('#billingCard').addEventListener('click', e => {
+    if (e.target.id !== 'markInvoiced') return;
+    const b = blockInfo(S.current), h = b.ready * b.block;
+    if (!confirm(`Enregistrer une facture de ${h} h (${eur(h * b.rate)}) datée d'aujourd'hui ?`)) return;
+    (W().invoices = W().invoices || []).push({ id: uid(), date: todayIso(), hours: h, amount: h * b.rate });
+    save(); renderAll(); toast('Facture enregistrée ✔');
+  });
 
   // ---------- Carte facturation ----------
   function billingInfo(ws) {
@@ -580,12 +621,23 @@
       </div>
       <button class="btn ghost small-btn" id="addRate">+ Changement de tarif</button>
       <div class="row gap wrap mt">
-        <label>Jour de facturation <input type="number" min="1" max="31" id="billDay" value="${w.billingDay}" class="num"></label>
-        <label>Période facturée
+        ${w.billingMode === 'block'
+          ? `<label>Facturer tous les <input type="number" min="1" step="0.5" id="blockH" value="${w.blockHours || 10}" class="num"> h</label>`
+          : `<label>Jour de facturation <input type="number" min="1" max="31" id="billDay" value="${w.billingDay}" class="num"></label>`}
+        <label>Facturation
           <select id="billMode">
             <option value="calendar" ${w.billingMode === 'calendar' ? 'selected' : ''}>Mois civil (1er → fin du mois)</option>
             <option value="cycle" ${w.billingMode === 'cycle' ? 'selected' : ''}>Du ${Math.min(w.billingDay, 28) + 1} au ${Math.min(w.billingDay, 28)} du mois</option>
+            <option value="block" ${w.billingMode === 'block' ? 'selected' : ''}>Par paquets d'heures (ex. tous les 10 h)</option>
           </select></label>
+      </div>
+      <h3>Factures envoyées</h3>
+      <div class="invoices">${invoices(S.current).reverse().map(i => `
+        <div class="row gap inv-row"><span>${fmtDY(i.date)}</span><span>${fmtH(i.hours)}</span><b>${eur(i.amount)}</b><button class="x" data-idel="${i.id}" aria-label="Supprimer">✕</button></div>`).join('') || '<p class="muted small">Aucune facture enregistrée.</p>'}</div>
+      <div class="row gap wrap inv-add">
+        <input type="date" id="invDate" value="${todayIso()}" aria-label="Date de la facture">
+        <input id="invH" class="num" placeholder="heures" value="${w.billingMode === 'block' ? (w.blockHours || 10) : ''}" aria-label="Heures facturées">
+        <button class="btn ghost small-btn" id="addInv">+ Ajouter une facture</button>
       </div>
       <label class="mt block">Secteur par défaut si rien n'est reconnu
         <select id="fallback">${w.categories.map(c => `<option ${c.name === w.fallback ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>`;
@@ -603,11 +655,21 @@
     else if (t.dataset.rr) { w.rates[+t.dataset.rr].rate = parseFloat(t.value) || 0; }
     else if (t.id === 'billDay') w.billingDay = Math.max(1, Math.min(31, parseInt(t.value) || 19));
     else if (t.id === 'billMode') w.billingMode = t.value;
+    else if (t.id === 'blockH') w.blockHours = Math.max(0.5, parseFloat(t.value) || 10);
+    else if (t.id === 'invDate' || t.id === 'invH') return;
     else if (t.id === 'fallback') w.fallback = t.value;
     save(); renderWsSwitch(); renderSettings(); toast('Enregistré');
   });
   $('#rateSettings').addEventListener('click', e => {
     const w = W();
+    if (e.target.id === 'addInv') {
+      const h = P.parseHoursInput($('#invH').value), d = $('#invDate').value;
+      if (!h || !d) { toast('Indique la date et les heures'); return; }
+      (w.invoices = w.invoices || []).push({ id: uid(), date: d, hours: h, amount: h * rateFor(S.current, d) });
+      save(); renderAll(); toast('Facture ajoutée'); return;
+    }
+    const di = e.target.closest('[data-idel]');
+    if (di && confirm('Supprimer cette facture ?')) { w.invoices = w.invoices.filter(i => i.id !== di.dataset.idel); save(); renderAll(); return; }
     if (e.target.id === 'addRate') { w.rates.push({ from: todayIso(), rate: w.rates[w.rates.length - 1].rate }); save(); renderSettings(); }
     const d = e.target.closest('[data-rdel]');
     if (d) { w.rates.splice(+d.dataset.rdel, 1); save(); renderSettings(); }
