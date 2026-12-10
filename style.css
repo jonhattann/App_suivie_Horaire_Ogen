@@ -186,3 +186,13 @@ dialog label { display: block; margin-bottom: 10px; }
 .inv-row { justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .inv-add { margin-top: 8px; }
 .inv-add input[type=date] { width: auto; }
+.week .q { font-size: 20px; font-weight: 600; }
+.quota { display: flex; flex-direction: column; align-items: flex-end; font-size: 12px; }
+.quota input { width: 80px; text-align: center; font-weight: 600; }
+.progress.done > div { background: #15803d; }
+.weekdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 10px; }
+.wd { display: flex; flex-direction: column; align-items: center; background: #f4f5f7; border-radius: 8px; padding: 5px 0; font-size: 12px; cursor: pointer; }
+.wd span { color: var(--muted); }
+.wd b { font-size: 12px; }
+.wd.today { outline: 2px solid var(--ws); }
+.wd.sel { background: color-mix(in srgb, var(--ws) 14%, #fff); }

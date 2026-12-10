@@ -173,7 +173,7 @@
 
   function renderAll() {
     renderWsSwitch();
-    if (view === 'saisie') { W().billingMode === 'block' ? renderBlockBilling() : renderBilling(); renderPreview(); renderDay(); }
+    if (view === 'saisie') { W().billingMode === 'block' ? renderBlockBilling() : renderBilling(); renderWeek(); renderPreview(); renderDay(); }
     if (view === 'journal') renderJournal();
     if (view === 'mois') renderMonth();
     if (view === 'annee') renderYear();
@@ -266,10 +266,57 @@
       <div class="muted small other">${others}</div>`;
   }
 
+  // ---------- Semaine (quota) ----------
+  function weekStart(d) { const x = parseIso(d); const wd = (x.getDay() + 6) % 7; x.setDate(x.getDate() - wd); return iso(x); }
+  function renderWeek() {
+    const ref = dateInput.value || todayIso(), mon = weekStart(ref), sun = addDays(mon, 6);
+    const isNow = mon === weekStart(todayIso());
+    const list = wsEntries().filter(e => e.date >= mon && e.date <= sun && e.src !== 'invoice');
+    const h = sumH(list), q = +W().weekQuota || 0;
+    const pct = q ? Math.min(100, h / q * 100) : 0;
+    const days = [...Array(7).keys()].map(i => {
+      const d = addDays(mon, i), dh = sumH(list.filter(e => e.date === d));
+      return `<div class="wd ${d === todayIso() ? 'today' : ''} ${d === ref ? 'sel' : ''}" data-day="${d}"><span>${'LMMJVSD'[i]}</span><b>${dh ? fmtH(dh) : '·'}</b></div>`;
+    }).join('');
+    let status = '';
+    if (q) {
+      const left = q - h;
+      if (left <= 0) status = `✅ Quota atteint${left < 0 ? ` (+${fmtH(-left)})` : ''}`;
+      else {
+        const daysLeft = isNow ? weekdaysBetween(todayIso(), addDays(mon, 4)) : 0;
+        status = `Encore <b>${fmtH(left)}</b>${daysLeft ? ` · ~${fmtH(left / daysLeft)}/jour sur ${daysLeft} jour(s) ouvré(s)` : ''}`;
+      }
+    }
+    const others = Object.keys(S.workspaces).filter(k => k !== S.current).map(k => {
+      const oh = sumH(S.entries.filter(e => e.ws === k && e.date >= mon && e.date <= sun && e.src !== 'invoice'));
+      const oq = +S.workspaces[k].weekQuota || 0;
+      return `${esc(S.workspaces[k].name)} : ${fmtH(oh)}${oq ? ` / ${fmtH(oq)}` : ''}`;
+    }).join(' — ');
+    $('#weekCard').innerHTML = `
+      <div class="row between">
+        <div><div class="muted small">${isNow ? 'Cette semaine' : 'Semaine'} · ${fmtD(mon)} → ${fmtD(sun)}</div>
+          <div class="big">${fmtH(h)}${q ? ` <span class="muted q">/ ${fmtH(q)}</span>` : ''}</div></div>
+        <label class="quota">Quota/sem.<input id="weekQuota" class="num" inputmode="decimal" value="${q ? fmtH(q) : ''}" placeholder="ex : 20h"></label>
+      </div>
+      ${q ? `<div class="progress ${h >= q ? 'done' : ''}"><div style="width:${pct}%"></div></div><div class="bill-line">${status}</div>` : '<div class="muted small">Indique ton quota pour suivre où tu en es.</div>'}
+      <div class="weekdays">${days}</div>
+      <div class="muted small other">${others}</div>`;
+  }
+  $('#weekCard').addEventListener('change', e => {
+    if (e.target.id !== 'weekQuota') return;
+    const v = P.parseHoursInput(e.target.value);
+    if (v) W().weekQuota = v; else delete W().weekQuota;
+    save(); renderWeek(); toast(v ? `Quota ${W().name} : ${fmtH(v)}/semaine` : 'Quota retiré');
+  });
+  $('#weekCard').addEventListener('click', e => {
+    const d = e.target.closest('[data-day]'); if (!d) return;
+    dateInput.value = d.dataset.day; renderDay(); renderWeek();
+  });
+
   // ---------- Saisie / dictée ----------
   const dateInput = $('#entryDate');
   dateInput.value = todayIso();
-  dateInput.addEventListener('change', () => renderDay());
+  dateInput.addEventListener('change', () => { renderDay(); renderWeek(); });
   let pending = [];
 
   function analyse() {
