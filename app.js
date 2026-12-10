@@ -121,11 +121,12 @@
     if (w.billingMode === 'cycle') {
       const bd = Math.min(w.billingDay, 28);
       const py = m === 0 ? y - 1 : y, pm = m === 0 ? 11 : m - 1;
-      return { start: `${py}-${pad(pm + 1)}-${pad(bd + 1)}`, end: `${y}-${pad(m + 1)}-${pad(bd)}` };
+      return { ym: `${y}-${pad(m + 1)}`, start: `${py}-${pad(pm + 1)}-${pad(bd + 1)}`, end: `${y}-${pad(m + 1)}-${pad(bd)}` };
     }
-    return { start: `${y}-${pad(m + 1)}-01`, end: `${y}-${pad(m + 1)}-${pad(lastDay(y, m))}` };
+    return { ym: `${y}-${pad(m + 1)}`, start: `${y}-${pad(m + 1)}-01`, end: `${y}-${pad(m + 1)}-${pad(lastDay(y, m))}` };
   }
-  const inP = (list, p) => list.filter(e => e.date >= p.start && e.date <= p.end);
+  // e.billMonth (AAAA-MM) : tâche facturée avec un autre mois que celui de sa date
+  const inP = (list, p) => list.filter(e => e.billMonth && p.ym ? e.billMonth === p.ym : (e.date >= p.start && e.date <= p.end));
   function currentPeriodYM(ws) {
     const t = new Date(), w = S.workspaces[ws];
     let y = t.getFullYear(), m = t.getMonth();
@@ -301,7 +302,7 @@
 
   function entryRow(e, showDate) {
     return `<div class="entry" data-id="${e.id}">
-      <div class="e-main"><span class="chip">${esc(e.cat)}</span>${showDate ? `<span class="muted small">${fmtD(e.date)}</span>` : ''}
+      <div class="e-main"><span class="chip">${esc(e.cat)}</span>${e.billMonth && e.billMonth !== e.date.slice(0, 7) ? `<span class="chip bill">facturé ${MONTHS[+e.billMonth.slice(5) - 1]}</span>` : ''}${showDate ? `<span class="muted small">${fmtD(e.date)}</span>` : ''}
         <div class="e-task">${esc(e.task) || '<span class="muted">—</span>'}</div></div>
       <div class="e-h">${fmtH(e.hours)}</div></div>`;
   }
@@ -375,7 +376,7 @@
     const cats = S.workspaces[en.ws].categories.map(c => c.name);
     if (!cats.includes(en.cat)) cats.push(en.cat);
     $('#edCat').innerHTML = cats.map(c => `<option ${c === en.cat ? 'selected' : ''}>${esc(c)}</option>`).join('');
-    $('#edDate').value = en.date; $('#edTask').value = en.task; $('#edHours').value = fmtH(en.hours);
+    $('#edDate').value = en.date; $('#edBill').value = en.billMonth || ''; $('#edTask').value = en.task; $('#edHours').value = fmtH(en.hours);
     dlg.showModal();
   });
   dlg.addEventListener('close', () => {
@@ -386,7 +387,8 @@
     } else if (v === 'save') {
       const h = P.parseHoursInput($('#edHours').value);
       if (h == null || h <= 0) toast('Durée invalide');
-      else { Object.assign(editing, { date: $('#edDate').value, cat: $('#edCat').value, task: $('#edTask').value.trim(), hours: h }); save(); toast('Modifié'); }
+      else { Object.assign(editing, { date: $('#edDate').value, cat: $('#edCat').value, task: $('#edTask').value.trim(), hours: h });
+        const bm = $('#edBill').value; if (bm && bm !== editing.date.slice(0, 7)) editing.billMonth = bm; else delete editing.billMonth; save(); toast('Modifié'); }
     }
     editing = null; renderAll();
   });
@@ -463,6 +465,8 @@
     const L = [];
     L.push(`${w.name} — Prestations ${MONTHS[m]} ${y}`);
     L.push(`Période : du ${fmtDY(p.start)} au ${fmtDY(p.end)}`);
+    const extra = list.filter(e => e.date < p.start || e.date > p.end);
+    if (extra.length) L.push(`+ reporté sur cette facture : ${[...new Set(extra.map(e => fmtDY(e.date)))].join(', ')} (${fmtH(sumH(extra))})`);
     L.push('');
     if (fmt === 'jour') {
       const byDay = groupBy(list, e => e.date);
@@ -555,7 +559,7 @@
     const keys = Object.keys(S.workspaces);
     let gt = 0;
     const rows = [...Array(12).keys()].map(m => {
-      const p = { start: `${y}-${pad(m + 1)}-01`, end: `${y}-${pad(m + 1)}-${pad(lastDay(y, m))}` };
+      const p = { ym: `${y}-${pad(m + 1)}`, start: `${y}-${pad(m + 1)}-01`, end: `${y}-${pad(m + 1)}-${pad(lastDay(y, m))}` };
       const per = keys.map(k => inP(wsEntries(k), p));
       const tot = per.reduce((s, l) => s + amount(l), 0); gt += tot;
       return `<tr><td>${cap(MONTHS[m])}</td>${per.map(l => `<td>${sumH(l) ? fmtH(sumH(l)) : '<span class="muted">·</span>'}</td>`).join('')}<td>${tot ? eur(tot) : ''}</td></tr>`;
