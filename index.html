@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mes Heures</title>
+  <meta name="theme-color" content="#0f766e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">Mes Heures</div>
+    <div class="ws-switch" id="wsSwitch"></div>
+  </header>
+
+  <main id="main">
+    <!-- SAISIE -->
+    <section class="view" id="view-saisie">
+      <div class="card billing" id="billingCard"></div>
+
+      <div class="card">
+        <div class="row between">
+          <h2>Ma journée</h2>
+          <input type="date" id="entryDate" class="date-input">
+        </div>
+        <p class="hint">Appuie sur le micro et dis par exemple : <em>« 2 heures de PV Casier, une heure et demie de réseaux sociaux, puis 45 minutes de mails »</em></p>
+        <div class="mic-wrap">
+          <button id="micBtn" class="mic" aria-label="Dicter">
+            <svg viewBox="0 0 24 24" width="34" height="34" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
+          </button>
+          <div class="mic-status" id="micStatus">Appuie pour dicter</div>
+        </div>
+        <textarea id="dictation" rows="3" placeholder="…ou tape ici : 2h PV Casier, 1h30 réseaux sociaux, 45 min mails"></textarea>
+        <div class="row gap">
+          <button class="btn primary" id="analyseBtn">Classer les tâches</button>
+          <button class="btn ghost" id="clearBtn">Effacer</button>
+        </div>
+
+        <div id="preview" class="preview hidden">
+          <h3>À vérifier avant d'enregistrer</h3>
+          <div id="previewRows"></div>
+          <div id="previewWarn" class="warn hidden"></div>
+          <div class="row between wrap gap">
+            <button class="btn ghost" id="addRowBtn">+ Ajouter une ligne</button>
+            <button class="btn primary" id="saveBtn">Enregistrer</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row between">
+          <h2 id="dayTitle">Saisi ce jour</h2>
+          <span class="pill" id="dayTotal"></span>
+        </div>
+        <div id="dayList"></div>
+      </div>
+    </section>
+
+    <!-- JOURNAL -->
+    <section class="view hidden" id="view-journal">
+      <div class="card">
+        <div class="period-nav" data-nav="journal"></div>
+        <select id="journalFilter" class="full"></select>
+        <div id="journalList"></div>
+      </div>
+    </section>
+
+    <!-- MOIS -->
+    <section class="view hidden" id="view-mois">
+      <div class="card">
+        <div class="period-nav" data-nav="mois"></div>
+        <div id="monthStats"></div>
+      </div>
+      <div class="card">
+        <h2>Texte à copier-coller</h2>
+        <div class="row gap wrap">
+          <label class="chk"><input type="radio" name="expFmt" value="secteur" checked> Par secteur</label>
+          <label class="chk"><input type="radio" name="expFmt" value="detail"> Par secteur + tâches</label>
+          <label class="chk"><input type="radio" name="expFmt" value="jour"> Par jour</label>
+        </div>
+        <textarea id="exportText" rows="14" readonly></textarea>
+        <div class="row gap wrap">
+          <button class="btn primary" id="copyBtn">Copier le texte</button>
+          <button class="btn ghost" id="csvMonthBtn">Télécharger CSV (Excel)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ANNEE -->
+    <section class="view hidden" id="view-annee">
+      <div class="card">
+        <div class="period-nav" data-nav="annee"></div>
+        <div id="yearStats"></div>
+      </div>
+      <div class="card">
+        <h2>Par secteur et par mois</h2>
+        <div class="table-scroll" id="yearTable"></div>
+      </div>
+      <div class="card">
+        <h2>APAD + Batisteel</h2>
+        <div id="yearBoth"></div>
+      </div>
+    </section>
+
+    <!-- REGLAGES -->
+    <section class="view hidden" id="view-reglages">
+      <div class="card">
+        <h2>Tarif et facturation — <span class="wsName"></span></h2>
+        <div id="rateSettings"></div>
+      </div>
+      <div class="card">
+        <h2>Secteurs / tâches — <span class="wsName"></span></h2>
+        <p class="hint">Les mots-clés servent à classer automatiquement ce que tu dictes. L'app apprend aussi de tes saisies passées.</p>
+        <div id="catSettings"></div>
+        <div class="row gap">
+          <input id="newCat" placeholder="Nouveau secteur (ex : Chantier Dupont)">
+          <button class="btn primary" id="addCatBtn">Ajouter</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Sauvegarde</h2>
+        <p class="hint">Première utilisation : clique sur « Restaurer une sauvegarde » et choisis ton fichier d'historique APAD. Les données sont enregistrées dans ce navigateur. Fais une sauvegarde de temps en temps (ou pour passer du téléphone à l'ordinateur).</p>
+        <div class="row gap wrap">
+          <button class="btn primary" id="backupBtn">Télécharger une sauvegarde</button>
+          <label class="btn ghost file-btn">Restaurer une sauvegarde<input type="file" id="restoreInput" accept=".json,application/json"></label>
+          <button class="btn ghost" id="csvAllBtn">Tout exporter en CSV</button>
+        </div>
+        <div class="row gap wrap mt">
+          <button class="btn danger" id="resetBtn">Tout effacer</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs" id="tabs">
+    <button data-view="saisie" class="active"><span>🎙️</span>Saisie</button>
+    <button data-view="journal"><span>📋</span>Journal</button>
+    <button data-view="mois"><span>📅</span>Mois</button>
+    <button data-view="annee"><span>📊</span>Année</button>
+    <button data-view="reglages"><span>⚙️</span>Réglages</button>
+  </nav>
+
+  <dialog id="editDlg">
+    <form method="dialog" id="editForm">
+      <h3>Modifier</h3>
+      <label>Date<input type="date" id="edDate" required></label>
+      <label>Secteur<select id="edCat"></select></label>
+      <label>Tâche<input id="edTask"></label>
+      <label>Durée (ex : 1h30, 1,5, 90min)<input id="edHours" required></label>
+      <div class="row between gap">
+        <button class="btn danger" value="delete" type="submit">Supprimer</button>
+        <div class="row gap">
+          <button class="btn ghost" value="cancel" type="submit" formnovalidate>Annuler</button>
+          <button class="btn primary" value="save" type="submit">OK</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="parser.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
